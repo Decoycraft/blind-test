@@ -19,6 +19,7 @@ button{background:#e5a83b;color:#171717;font-weight:bold;cursor:pointer}
 button:disabled{opacity:.35;cursor:not-allowed}
 button.secondary{background:#344258;color:white}
 button.danger{background:#a94343;color:white;padding:8px 12px;font-size:13px}
+button.icon-btn{background:#344258;color:white;padding:6px 10px;font-size:13px;min-width:34px}
 input,select{background:#29364b;color:white;max-width:100%;width:100%}
 .panel{background:#202d42;padding:18px;border-radius:12px;margin:15px 0}
 .subpanel{background:#17243b;padding:15px;border-radius:10px;margin:12px 0;border:1px solid #344258}
@@ -42,6 +43,7 @@ li{padding:7px}
 .answer-box{background:#111827;border:2px dashed #f4bd50;border-radius:10px;padding:16px;margin:12px 0;text-align:center}
 .answer-text{font-size:22px;font-weight:bold;color:#f4bd50;margin:8px 0}
 .song-item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#29364b;padding:8px 12px;border-radius:8px;margin:6px 0}
+.song-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .menu-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .inline-form{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .inline-form input{flex:1;min-width:180px}
@@ -63,8 +65,10 @@ li{padding:7px}
 .live-answer-card{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#29364b;padding:12px;border-radius:8px;margin:8px 0;flex-wrap:wrap}
 .live-answer-card.answered{border-left:4px solid #2b7a5b}
 .live-answer-text{font-size:16px;color:#f4bd50;font-weight:bold;margin-top:4px}
-.points-control{display:flex;align-items:center;gap:8px}
-.points-control select{width:auto;padding:8px}
+.points-control{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pt-check-label{display:inline-flex;align-items:center;gap:5px;background:#17243b;border:1px solid #344258;padding:7px 10px;border-radius:8px;margin:0;cursor:pointer;font-size:14px;font-weight:bold;user-select:none}
+.pt-check-label:has(input:checked){background:#e5a83b;color:#111;border-color:#f4bd50}
+.pt-check-label input{width:16px;height:16px;accent-color:#111;margin:0;cursor:pointer}
 .mobile-view{max-width:480px;margin:20px auto;padding:20px}
 .status-badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:bold;background:#344258;color:white}
 .status-badge.ok{background:#2b7a5b}
@@ -175,7 +179,7 @@ li{padding:7px}
    <select id="newSongDuration1" aria-label="Durée de l'extrait"><option value="15">15 secondes</option><option value="30" selected>30 secondes</option><option value="45">45 secondes</option><option value="60">60 secondes</option></select>
    <button type="button" class="secondary" onclick="addRoundSong(1)">+ Ajouter chanson</button>
   </div>
-  <p class="small">Colle un lien YouTube. Le départ et la durée de l'extrait peuvent être réglés pour chaque chanson.</p>
+  <p class="small">Colle un lien YouTube. Utilise les flèches ↑ / ↓ pour réorganiser l'ordre des chansons.</p>
   <div id="refereeSongs1"></div>
  </div>
 
@@ -217,9 +221,8 @@ li{padding:7px}
  <div class="menu-header">
   <h2 style="margin:0">🍔 Manche 2 – Menus</h2>
   <div class="row">
-   <button type="button" class="secondary" onclick="triggerImportMenus()">📂 Importer des menus</button>
-   <input type="file" id="importMenusInput" accept=".json,application/json" class="hidden" onchange="importMenus(event)">
-   <button type="button" class="secondary" onclick="exportMenus()">Exporter les menus</button>
+   <button type="button" class="secondary" onclick="triggerImportSingleMenu()">📂 Importer un menu</button>
+   <input type="file" id="importSingleMenuInput" accept=".json,application/json" class="hidden" onchange="importSingleMenu(event)">
    <button type="button" class="secondary" onclick="toggleReferee()">🛠 Interface Arbitre (Menus & Chansons)</button>
   </div>
  </div>
@@ -227,7 +230,7 @@ li{padding:7px}
 
  <div id="refereePanel" class="subpanel hidden">
   <h3 style="margin-top:0;color:#f4bd50">🛠 Interface Arbitre – Gérer les menus et chansons</h3>
-  <p class="small">Ajoute ou supprime des menus et leurs chansons. Tout est sauvegardé automatiquement.</p>
+  <p class="small">Ajoute, supprime, réorganise (↑ / ↓) ou exporte chaque menu individuellement. L'import d'un menu s'ajoute sans modifier les autres.</p>
   <div class="inline-form">
    <input id="newThemeName" placeholder="Nom du nouveau menu (ex: Rap Français)">
    <button type="button" onclick="addTheme()">+ Ajouter le menu</button>
@@ -288,7 +291,7 @@ li{padding:7px}
    <select id="newSongDuration3" aria-label="Durée de l'extrait"><option value="15">15 secondes</option><option value="30" selected>30 secondes</option><option value="45">45 secondes</option><option value="60">60 secondes</option></select>
    <button type="button" class="secondary" onclick="addRoundSong(3)">+ Ajouter chanson</button>
   </div>
-  <p class="small">Colle un lien YouTube. Le départ et la durée de l'extrait peuvent être réglés pour chaque chanson.</p>
+  <p class="small">Colle un lien YouTube. Utilise les flèches ↑ / ↓ pour réorganiser l'ordre des chansons.</p>
   <div id="refereeSongs3"></div>
  </div>
 
@@ -418,6 +421,7 @@ const roundState={1:{question:1,answerVisible:false,refereeDirty:true},3:{questi
 
 // État des réponses mobiles (Manche 1)
 let playerAnswers={}; // { playerIndex: "réponse" }
+let playerPointsDraft={}; // { playerIndex: 0 | 1 | 2 | 3 }
 let playerAnswersRevealed=false;
 let connectedConns=[];
 let hostPeer=null;
@@ -498,10 +502,23 @@ function toggleRevealPlayerAnswers(){
 
 function clearCurrentQuestionAnswers(){
  playerAnswers={};
+ playerPointsDraft={};
  playerAnswersRevealed=false;
  document.getElementById("revealPlayerAnswersBtn").textContent="👁 Révéler les réponses";
  renderLivePlayerAnswers();
  broadcastToPlayers({type:"question",question:roundState[1].question});
+}
+
+function togglePlayerPointCheckbox(playerIdx, pts, checkboxEl){
+ if(checkboxEl.checked){
+  playerPointsDraft[playerIdx]=pts;
+  // Décoche les autres cases de ce joueur
+  document.querySelectorAll(`.pt-check-${playerIdx}`).forEach(cb=>{
+   if(cb!==checkboxEl) cb.checked=false;
+  });
+ }else{
+  playerPointsDraft[playerIdx]=0;
+ }
 }
 
 function renderLivePlayerAnswers(){
@@ -513,6 +530,7 @@ function renderLivePlayerAnswers(){
  container.innerHTML=data.names.map((name,i)=>{
   const ans=playerAnswers[i];
   const hasAns=Boolean(ans);
+  const selectedPts=Number(playerPointsDraft[i]||0);
   let displayHtml=`<span class="small">En attente…</span>`;
   if(hasAns){
    displayHtml=playerAnswersRevealed
@@ -526,14 +544,12 @@ function renderLivePlayerAnswers(){
     <div>${displayHtml}</div>
    </div>
    <div class="points-control">
-    <label for="pts_r1_${i}" class="small" style="margin:0">Points :</label>
-    <select id="pts_r1_${i}">
-     <option value="0">0 pt</option>
-     <option value="1">1 pt</option>
-     <option value="2">2 pts</option>
-     <option value="3">3 pts</option>
-     <option value="5">5 pts</option>
-    </select>
+    ${[1,2,3].map(pt=>`
+     <label class="pt-check-label">
+      <input type="checkbox" class="pt-check-${i}" ${selectedPts===pt?"checked":""} onchange="togglePlayerPointCheckbox(${i},${pt},this)">
+      <span>${pt} pt${pt>1?"s":""}</span>
+     </label>
+    `).join("")}
    </div>
   </div>`;
  }).join("");
@@ -542,18 +558,16 @@ function renderLivePlayerAnswers(){
 function awardCustomPointsRound1(){
  let totalAwarded=0;
  data.names.forEach((name,i)=>{
-  const sel=document.getElementById("pts_r1_"+i);
-  if(!sel)return;
-  const pts=Number(sel.value);
+  const pts=Number(playerPointsDraft[i]||0);
   if(pts>0){
    data.scores[i]+=pts;
    log("Manche 1 (Q"+roundState[1].question+") : "+name+" +"+pts+" pt"+(pts>1?"s":""));
    totalAwarded++;
-   sel.value="0";
+   playerPointsDraft[i]=0;
   }
  });
  if(totalAwarded===0){
-  alert("Attribue au moins 1 point à un joueur avant de valider.");
+  alert("Coche au moins une case (1, 2 ou 3 points) avant de valider.");
   return;
  }
  persist(false);
@@ -762,13 +776,51 @@ function render(){
  teamSelect.value=Number.isInteger(oldTeam)&&oldTeam>=0&&oldTeam<data.teamCount ? String(oldTeam) : "0";
 }
 
+/* ================= RÉORGANISATION DES CHANSONS ================= */
+function moveRoundSong(roundNum, index, direction){
+ const songs=getRoundSongs(roundNum);
+ const target=index+direction;
+ if(target<0 || target>=songs.length)return;
+ const tmp=songs[index];
+ songs[index]=songs[target];
+ songs[target]=tmp;
+ persist(true);
+}
+
+function moveThemeSong(ti, index, direction){
+ const songs=data.themes[ti]?.songs;
+ if(!songs)return;
+ const target=index+direction;
+ if(target<0 || target>=songs.length)return;
+ const tmp=songs[index];
+ songs[index]=songs[target];
+ songs[target]=tmp;
+ persist(true);
+}
+
 function renderRoundReferee(roundNum){
  const songs=getRoundSongs(roundNum),container=document.getElementById("refereeSongs"+roundNum);
  if(!container)return;
  if(songs.length===0){container.innerHTML=`<p class="small">Aucune chanson enregistrée pour cette manche.</p>`;return;}
  container.innerHTML=songs.map((s,si)=>{
   const prefix="roundSong_"+roundNum+"_"+si+"_";
-  return `<div class="song-item" style="display:block"><div class="menu-header"><span><b>${si+1}.</b> ${esc(songTitle(s))}</span><button type="button" class="danger" onclick="deleteRoundSong(${roundNum},${si})">Supprimer</button></div><div class="song-editor"><div class="url-field"><label for="${prefix}url">Lien YouTube</label><input id="${prefix}url" type="url" value="${esc(s.youtubeUrl)}" placeholder="https://www.youtube.com/watch?v=..."></div><div><label for="${prefix}start">Départ (secondes)</label><input id="${prefix}start" type="number" min="0" step="1" value="${s.startSeconds}"></div><div><label for="${prefix}duration">Durée</label><select id="${prefix}duration">${[15,30,45,60].map(v=>`<option value="${v}" ${s.clipSeconds===v?"selected":""}>${v} s</option>`).join("")}</select></div><button type="button" class="secondary" onclick="saveRoundSongSettings(${roundNum},${si})">Enregistrer</button><button type="button" onclick="testRoundSong(${roundNum},${si})">▶ Tester</button></div></div>`;
+  return `<div class="song-item" style="display:block">
+   <div class="menu-header">
+    <span><b>${si+1}.</b> ${esc(songTitle(s))}</span>
+    <div class="song-actions">
+     <button type="button" class="icon-btn" title="Monter" ${si===0?"disabled":""} onclick="moveRoundSong(${roundNum},${si},-1)">↑</button>
+     <button type="button" class="icon-btn" title="Descendre" ${si===songs.length-1?"disabled":""} onclick="moveRoundSong(${roundNum},${si},1)">↓</button>
+     <button type="button" class="danger" onclick="deleteRoundSong(${roundNum},${si})">Supprimer</button>
+    </div>
+   </div>
+   <div class="song-editor">
+    <div class="url-field"><label for="${prefix}url">Lien YouTube</label><input id="${prefix}url" type="url" value="${esc(s.youtubeUrl)}" placeholder="https://www.youtube.com/watch?v=..."></div>
+    <div><label for="${prefix}start">Départ (secondes)</label><input id="${prefix}start" type="number" min="0" step="1" value="${s.startSeconds}"></div>
+    <div><label for="${prefix}duration">Durée</label><select id="${prefix}duration">${[15,30,45,60].map(v=>`<option value="${v}" ${s.clipSeconds===v?"selected":""}>${v} s</option>`).join("")}</select></div>
+    <button type="button" class="secondary" onclick="saveRoundSongSettings(${roundNum},${si})">Enregistrer</button>
+    <button type="button" onclick="testRoundSong(${roundNum},${si})">▶ Tester</button>
+   </div>
+  </div>`;
  }).join("");
 }
 function toggleRoundReferee(roundNum){const panel=document.getElementById("refereePanel"+roundNum);panel.classList.toggle("hidden");if(!panel.classList.contains("hidden")){renderRoundReferee(roundNum);roundState[roundNum].refereeDirty=false;}}
@@ -817,7 +869,43 @@ function hideRoundAnswer(roundNum){
 function renderReferee(){
  const container=document.getElementById("refereeThemes");
  if(data.themes.length===0){container.innerHTML=`<p class="small">Aucun menu pour l'instant.</p>`;return;}
- container.innerHTML=data.themes.map((t,ti)=>`<div class="panel" style="background:#202d42;margin:10px 0"><div class="menu-header"><strong>${esc(t.name)} (${t.songs.length} titre${t.songs.length>1?"s":""})</strong><button type="button" class="danger" onclick="deleteTheme(${ti})">Supprimer le menu</button></div><div>${t.songs.length===0?`<p class="small">Aucune chanson dans ce menu.</p>`:t.songs.map((s,si)=>`<div class="song-item" style="display:block"><div class="menu-header"><span><b>${si+1}.</b> ${esc(songTitle(s))}</span><button type="button" class="danger" onclick="deleteSong(${ti},${si})">Supprimer</button></div><div class="song-editor"><div class="url-field"><label for="themeSong_${ti}_${si}_url">Lien YouTube</label><input id="themeSong_${ti}_${si}_url" type="url" value="${esc(s.youtubeUrl)}"></div><div><label for="themeSong_${ti}_${si}_start">Départ (s)</label><input id="themeSong_${ti}_${si}_start" type="number" min="0" value="${s.startSeconds}"></div><div><label for="themeSong_${ti}_${si}_duration">Durée</label><select id="themeSong_${ti}_${si}_duration">${[15,30,45,60].map(v=>`<option value="${v}" ${s.clipSeconds===v?"selected":""}>${v} s</option>`).join("")}</select></div><button type="button" class="secondary" onclick="saveThemeSongSettings(${ti},${si})">Enregistrer</button><button type="button" onclick="testThemeSong(${ti},${si})">Tester</button></div></div>`).join("")}</div><div class="inline-form"><input id="newSong_${ti}" placeholder="Titre / réponse"><input id="newSongUrl_${ti}" type="url" placeholder="Lien YouTube"><input id="newSongStart_${ti}" type="number" min="0" value="0"><select id="newSongDuration_${ti}"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="45">45 s</option><option value="60">60 s</option></select><button type="button" class="secondary" onclick="addSong(${ti})">+ Ajouter</button></div></div>`).join("");
+ container.innerHTML=data.themes.map((t,ti)=>`
+  <div class="panel" style="background:#202d42;margin:10px 0">
+   <div class="menu-header">
+    <strong>${esc(t.name)} (${t.songs.length} titre${t.songs.length>1?"s":""})</strong>
+    <div class="song-actions">
+     <button type="button" class="secondary" style="padding:8px 12px;font-size:13px" onclick="exportSingleMenu(${ti})">⬇ Exporter ce menu</button>
+     <button type="button" class="danger" onclick="deleteTheme(${ti})">Supprimer le menu</button>
+    </div>
+   </div>
+   <div>
+    ${t.songs.length===0?`<p class="small">Aucune chanson dans ce menu.</p>`:t.songs.map((s,si)=>`
+     <div class="song-item" style="display:block">
+      <div class="menu-header">
+       <span><b>${si+1}.</b> ${esc(songTitle(s))}</span>
+       <div class="song-actions">
+        <button type="button" class="icon-btn" title="Monter" ${si===0?"disabled":""} onclick="moveThemeSong(${ti},${si},-1)">↑</button>
+        <button type="button" class="icon-btn" title="Descendre" ${si===t.songs.length-1?"disabled":""} onclick="moveThemeSong(${ti},${si},1)">↓</button>
+        <button type="button" class="danger" onclick="deleteSong(${ti},${si})">Supprimer</button>
+       </div>
+      </div>
+      <div class="song-editor">
+       <div class="url-field"><label for="themeSong_${ti}_${si}_url">Lien YouTube</label><input id="themeSong_${ti}_${si}_url" type="url" value="${esc(s.youtubeUrl)}"></div>
+       <div><label for="themeSong_${ti}_${si}_start">Départ (s)</label><input id="themeSong_${ti}_${si}_start" type="number" min="0" value="${s.startSeconds}"></div>
+       <div><label for="themeSong_${ti}_${si}_duration">Durée</label><select id="themeSong_${ti}_${si}_duration">${[15,30,45,60].map(v=>`<option value="${v}" ${s.clipSeconds===v?"selected":""}>${v} s</option>`).join("")}</select></div>
+       <button type="button" class="secondary" onclick="saveThemeSongSettings(${ti},${si})">Enregistrer</button>
+       <button type="button" onclick="testThemeSong(${ti},${si})">Tester</button>
+      </div>
+     </div>`).join("")}
+   </div>
+   <div class="inline-form">
+    <input id="newSong_${ti}" placeholder="Titre / réponse">
+    <input id="newSongUrl_${ti}" type="url" placeholder="Lien YouTube">
+    <input id="newSongStart_${ti}" type="number" min="0" value="0">
+    <select id="newSongDuration_${ti}"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="45">45 s</option><option value="60">60 s</option></select>
+    <button type="button" class="secondary" onclick="addSong(${ti})">+ Ajouter</button>
+   </div>
+  </div>`).join("");
 }
 function toggleReferee(){const panel=document.getElementById("refereePanel");panel.classList.toggle("hidden");if(!panel.classList.contains("hidden")){renderReferee();refereeDirty=false;}}
 function addTheme(){const input=document.getElementById("newThemeName"),name=input.value.trim();if(!name){alert("Entre un nom de menu.");return;}data.themes.push({name,songs:[]});input.value="";persist(true);}
@@ -837,9 +925,44 @@ function finishTheme(){if(activeTheme<0)return;if(!data.used.includes(activeThem
 function show(n,button){stopAudio();[1,2,3].forEach(i=>document.getElementById("round"+i).classList.toggle("hidden",i!==n));document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));button.classList.add("active");}
 function resetGame(){stopAudio();if(!confirm("Effacer tous les scores et thèmes joués ?"))return;data.scores=Array(data.names.length).fill(0);data.used=[];data.history=[];activeTheme=-1;question=1;roundState[1].question=1;roundState[3].question=1;hideAnswer();hideRoundAnswer(1);hideRoundAnswer(3);clearCurrentQuestionAnswers();document.getElementById("themePlay").classList.add("hidden");persist(false);}
 function exportScores(){const totals=getTeamTotals();const content="CLASSEMENT BLIND TEST\n\n"+data.teams.map((team,t)=>team+" : "+totals[t]+" points").join("\n")+"\n\nCLASSEMENT INDIVIDUEL\n"+data.names.map((name,i)=>name+" ("+(data.teams[data.playerTeams[i]]||"")+") : "+data.scores[i]+" points").join("\n");downloadText("scores-blind-test.txt",content);}
-function exportMenus(){downloadText("menus-blind-test.json",JSON.stringify(data.themes,null,2));}
-function triggerImportMenus(){const input=document.getElementById("importMenusInput");if(!input)return;input.value="";input.click();}
-function importMenus(event){const file=event.target.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const parsed=JSON.parse(String(reader.result||""));if(Array.isArray(parsed))data.themes=cloneThemes(parsed);else if(parsed&&Array.isArray(parsed.themes))data.themes=cloneThemes(parsed.themes);else{alert("Format JSON non reconnu.");return;}data.used=[];activeTheme=-1;question=1;hideAnswer();document.getElementById("themePlay").classList.add("hidden");persist(true);alert("Menus importés !");}catch(err){alert("Erreur JSON.");}};reader.readAsText(file,"utf-8");}
+
+/* ================= EXPORT / IMPORT D'UN SEUL MENU ================= */
+function slugifyFilename(name){
+ return String(name||"menu").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "menu";
+}
+function exportSingleMenu(ti){
+ const theme=data.themes[ti];
+ if(!theme)return;
+ const filename="menu-"+slugifyFilename(theme.name)+".json";
+ downloadText(filename,JSON.stringify(theme,null,2));
+}
+function triggerImportSingleMenu(){
+ const input=document.getElementById("importSingleMenuInput");
+ if(!input)return;
+ input.value="";
+ input.click();
+}
+function importSingleMenu(event){
+ const file=event.target.files?.[0];
+ if(!file)return;
+ const reader=new FileReader();
+ reader.onload=()=>{
+  try{
+   const parsed=JSON.parse(String(reader.result||""));
+   if(parsed && typeof parsed==="object" && !Array.isArray(parsed) && parsed.name && Array.isArray(parsed.songs)){
+    data.themes.push({name:String(parsed.name),songs:parsed.songs.map(normalizeSong)});
+    persist(true);
+    alert("Menu « "+parsed.name+" » ajouté sans modifier les autres !");
+   }else{
+    alert("Format de menu non reconnu. Utilise un fichier exporté via « Exporter ce menu ».");
+   }
+  }catch(err){
+   alert("Impossible de lire ce fichier JSON.");
+  }
+ };
+ reader.readAsText(file,"utf-8");
+}
+
 function exportPlaylist(roundNum){downloadText("playlist-manche-"+roundNum+".json",JSON.stringify(getRoundSongs(roundNum),null,2));}
 function triggerImportPlaylist(roundNum){const input=document.getElementById("importPlaylistInput"+roundNum);if(!input)return;input.value="";input.click();}
 function importPlaylist(roundNum,event){const file=event.target.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const parsed=JSON.parse(String(reader.result||""));let songs=null;if(Array.isArray(parsed))songs=parsed.map(normalizeSong);else if(parsed&&typeof parsed==="object"){const key=roundNum===1?"round1Songs":"round3Songs";if(Array.isArray(parsed[key]))songs=parsed[key].map(normalizeSong);else if(Array.isArray(parsed.songs))songs=parsed.songs.map(normalizeSong);}if(!songs){alert("Format non reconnu.");return;}if(roundNum===1)data.round1Songs=songs;else data.round3Songs=songs;roundState[roundNum].question=1;hideRoundAnswer(roundNum);persist(true);alert("Playlist importée !");}catch(err){alert("Erreur JSON.");}};reader.readAsText(file,"utf-8");}
