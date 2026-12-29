@@ -371,8 +371,15 @@ function clamp(val,min,max,fallback){
  return Math.max(min,Math.min(max,Math.round(n)));
 }
 function normalizeSong(song){
- if(typeof song==="string")return {title:song,youtubeUrl:"",startSeconds:0,clipSeconds:30};
- return {title:String(song?.title ?? song?.name ?? "Chanson sans titre"),youtubeUrl:String(song?.youtubeUrl || song?.url || ""),startSeconds:clamp(song?.startSeconds,0,86400,0),clipSeconds:clamp(song?.clipSeconds,5,180,30)};
+ if(typeof song==="string")return {title:song,youtubeUrl:"",audioKey:"",audioName:"",startSeconds:0,clipSeconds:30};
+ return {
+  title:String(song?.title ?? song?.name ?? "Chanson sans titre"),
+  youtubeUrl:String(song?.youtubeUrl || song?.url || ""),
+  audioKey:String(song?.audioKey || ""),
+  audioName:String(song?.audioName || ""),
+  startSeconds:clamp(song?.startSeconds,0,86400,0),
+  clipSeconds:clamp(song?.clipSeconds,5,180,30)
+ };
 }
 function songTitle(song){return typeof song==="string"?song:String(song?.title||"Chanson sans titre");}
 function cloneThemes(list){return list.map(t=>({name:String(t?.name||"Menu sans nom"),songs:Array.isArray(t?.songs)?t.songs.map(normalizeSong):[]}));}
@@ -633,9 +640,80 @@ function sendMobileAnswer(){
  }
 }
 
-/* ================= LECTEUR YOUTUBE ET LOGIQUE EXISTANTE ================= */
+/* ================= LECTEUR HYBRIDE (AUDIO LOCAL INSTANTANÉ + YOUTUBE PRÉ-CHARGÉ) ================= */
 let youtubePlayer=null, youtubeApiReady=false, youtubeStopTimer=null;
-let youtubeCurrentEnd=0, youtubeCurrentTitle="";
+let youtubeCurrentEnd=0, youtubeCurrentTitle="", cuedVideoId=null;
+const localAudioEl=new Audio();
+localAudioEl.preload="auto";
+let localAudioStopTimer=null, localAudioEnd=0, activeMode="none";
+const audioUrlCache=new Map();
+
+function openAudioDb(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open("blindTestAudioDB",1);
+  req.onupgradeneeded=()=>req.result.createObjectStore("files");
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ });
+}
+async function saveAudioFileToDb(key,file){
+ const db=await openAudioDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("files","readwrite");
+  tx.objectStore("files").put(file,key);
+  tx.oncomplete=()=>resolve();
+  tx.onerror=()=>reject(tx.error);
+ });
+}
+async function getAudioUrlFromDb(key){
+ if(!key)return null;
+ if(audioUrlCache.has(key))return audioUrlCache.get(key);
+ const db=await openAudioDb();
+ const file=await new Promise((resolve,reject)=>{
+  const tx=db.transaction("files","readonly");
+  const req=tx.objectStore("files").get(key);
+  req.onsuccess=()=>resolve(req.result||null);
+  req.onerror=()=>reject(req.error);
+ });
+ if(!file)return null;
+ const url=URL.createObjectURL(file);
+ audioUrlCache.set(key,url);
+ return url;
+}
+function triggerAudioUpload(targetType,a,b){
+ const id="audioUpload_"+targetType+"_"+a+(b!==undefined?"_"+b:"");
+ let input=document.getElementById(id);
+ if(!input){
+  input=document.createElement("input");
+  input.type="file";
+  input.accept="audio/*,.mp3,.wav,.ogg,.m4a";
+  input.className="hidden";
+  input.id=id;
+  input.onchange=async ev=>{
+   const file=ev.target.files?.[0];
+   if(!file)return;
+   const key="audio_"+Date.now()+"_"+Math.random().toString(36).slice(2,7);
+   await saveAudioFileToDb(key,file);
+   const song=targetType==="round"?getRoundSongs(a)[b]:data.themes[a]?.songs[b];
+   if(!song)return;
+   song.audioKey=key;
+   song.audioName=file.name;
+   audioUrlCache.set(key,URL.createObjectURL(file));
+   persist(true);
+  };
+  document.body.appendChild(input);
+ }
+ input.value="";
+ input.click();
+}
+function clearSongAudio(targetType,a,b){
+ const song=targetType==="round"?getRoundSongs(a)[b]:data.themes[a]?.songs[b];
+ if(!song)return;
+ song.audioKey="";
+ song.audioName="";
+ persist(true);
+}
+
 function setYoutubeStatus(message){const el=document.getElementById("youtubeStatus");if(el)el.textContent=message;}
 function setYoutubeRemaining(seconds){const el=document.getElementById("youtubeRemaining");if(!el)return;el.textContent=seconds===null?"Temps restant : —":"Temps restant : "+Math.max(0,Math.ceil(seconds))+" s";}
 function extractYouTubeId(value){
@@ -654,27 +732,87 @@ function onYouTubeIframeAPIReady(){
  const playerVars={controls:1,playsinline:1,rel:0,iv_load_policy:3,enablejsapi:1};
  if(location.protocol==="http:"||location.protocol==="https:")playerVars.origin=location.origin;
  youtubePlayer=new YT.Player("youtubePlayer",{width:"200",height:"200",videoId:"",playerVars,events:{
-  onReady:()=>setYoutubeStatus("Lecteur YouTube prêt — utilise Tester ou Écouter l'extrait."),
-  onStateChange:event=>{if(event.data===YT.PlayerState.PLAYING)setYoutubeStatus("Extrait en lecture : "+youtubeCurrentTitle);else if(event.data===YT.PlayerState.PAUSED)setYoutubeStatus("Lecture en pause");else if(event.data===YT.PlayerState.ENDED){clearYoutubeStopTimer();setYoutubeStatus("Extrait terminé");setYoutubeRemaining(0);}},
-  onError:event=>{clearYoutubeStopTimer();const detail=event.data===153?"YouTube ne reçoit pas d'identifiant d'origine valide. Ouvre la page depuis localhost ou HTTPS, pas en file://.":event.data===101||event.data===150?"Cette vidéo interdit la lecture sur des sites externes.":"Vérifie le lien et essaie une autre vidéo.";setYoutubeStatus("Lecture impossible (erreur "+event.data+") : "+detail);}
+  onReady:()=>setYoutubeStatus("Lecteur prêt (Audio local instantané ou YouTube)."),
+  onStateChange:event=>{if(activeMode!=="youtube")return;if(event.data===YT.PlayerState.PLAYING)setYoutubeStatus("Extrait en lecture : "+youtubeCurrentTitle);else if(event.data===YT.PlayerState.PAUSED)setYoutubeStatus("Lecture en pause");else if(event.data===YT.PlayerState.ENDED){clearYoutubeStopTimer();setYoutubeStatus("Extrait terminé");setYoutubeRemaining(0);}},
+  onError:event=>{if(activeMode!=="youtube")return;clearYoutubeStopTimer();setYoutubeStatus("Lecture YouTube impossible (erreur "+event.data+").");}
  }});
 }
+function precueNextYouTubeSong(song){
+ if(!youtubeApiReady||!youtubePlayer||typeof youtubePlayer.cueVideoById!=="function")return;
+ const n=normalizeSong(song);
+ if(n.audioKey)return;
+ const vid=extractYouTubeId(n.youtubeUrl);
+ if(!vid || vid===cuedVideoId || activeMode==="youtube")return;
+ cuedVideoId=vid;
+ try{youtubePlayer.cueVideoById({videoId:vid,startSeconds:n.startSeconds,endSeconds:n.startSeconds+n.clipSeconds});}catch(e){}
+}
 function clearYoutubeStopTimer(){if(youtubeStopTimer){clearInterval(youtubeStopTimer);youtubeStopTimer=null;}}
+function clearLocalAudioTimer(){if(localAudioStopTimer){clearInterval(localAudioStopTimer);localAudioStopTimer=null;}}
 function updateYoutubeCountdown(){if(!youtubePlayer||typeof youtubePlayer.getCurrentTime!=="function")return;const left=youtubeCurrentEnd-youtubePlayer.getCurrentTime();setYoutubeRemaining(left);if(left<=0){clearYoutubeStopTimer();youtubePlayer.pauseVideo();setYoutubeStatus("Extrait terminé");setYoutubeRemaining(0);}}
 function formatTime(seconds){const v=Math.max(0,Math.floor(Number(seconds)||0));return String(Math.floor(v/60)).padStart(2,"0")+":"+String(v%60).padStart(2,"0");}
-function playSongObject(song){
- const normalized=normalizeSong(song),videoId=extractYouTubeId(normalized.youtubeUrl);
- if(!videoId){alert("Ajoute un lien YouTube valide à cette chanson depuis l'interface arbitre.");return;}
+
+async function playSongObject(song){
+ const normalized=normalizeSong(song);
+ stopAudio();
+ const now=document.getElementById("youtubeNowPlaying");
+ if(now)now.textContent=normalized.title+" — départ à "+formatTime(normalized.startSeconds)+", durée "+normalized.clipSeconds+" s";
+
+ if(normalized.audioKey){
+  const url=await getAudioUrlFromDb(normalized.audioKey);
+  if(url){
+   activeMode="local";
+   localAudioEl.src=url;
+   localAudioEl.currentTime=normalized.startSeconds;
+   localAudioEnd=normalized.startSeconds+normalized.clipSeconds;
+   setYoutubeRemaining(normalized.clipSeconds);
+   setYoutubeStatus("⚡ Lecture instantanée : "+normalized.title);
+   localAudioEl.play().catch(()=>setYoutubeStatus("Clique sur Reprendre pour lancer l'audio."));
+   clearLocalAudioTimer();
+   localAudioStopTimer=setInterval(()=>{
+    const left=localAudioEnd-localAudioEl.currentTime;
+    setYoutubeRemaining(left);
+    if(left<=0 || localAudioEl.ended){
+     clearLocalAudioTimer();
+     localAudioEl.pause();
+     setYoutubeStatus("Extrait terminé");
+     setYoutubeRemaining(0);
+    }
+   },150);
+   return;
+  }
+ }
+
+ const videoId=extractYouTubeId(normalized.youtubeUrl);
+ if(!videoId){alert("Ajoute un fichier audio (recommandé, 0 chargement) ou un lien YouTube valide.");return;}
  if(!youtubeApiReady||!youtubePlayer){alert("Le lecteur YouTube n'est pas encore prêt.");return;}
+ activeMode="youtube";
  clearYoutubeStopTimer();youtubeCurrentTitle=normalized.title;youtubeCurrentEnd=normalized.startSeconds+normalized.clipSeconds;
- const now=document.getElementById("youtubeNowPlaying");if(now)now.textContent=normalized.title+" — départ à "+formatTime(normalized.startSeconds)+", durée "+normalized.clipSeconds+" s";
- setYoutubeRemaining(normalized.clipSeconds);setYoutubeStatus("Chargement de la vidéo…");
- youtubePlayer.loadVideoById({videoId,startSeconds:normalized.startSeconds,endSeconds:youtubeCurrentEnd});
+ setYoutubeRemaining(normalized.clipSeconds);setYoutubeStatus("Chargement YouTube…");
+ if(cuedVideoId===videoId && typeof youtubePlayer.seekTo==="function"){
+  youtubePlayer.seekTo(normalized.startSeconds,true);
+  youtubePlayer.playVideo();
+ }else{
+  cuedVideoId=videoId;
+  youtubePlayer.loadVideoById({videoId,startSeconds:normalized.startSeconds,endSeconds:youtubeCurrentEnd});
+ }
  youtubeStopTimer=setInterval(updateYoutubeCountdown,250);
 }
-function pauseAudio(){if(youtubePlayer&&youtubePlayer.pauseVideo)youtubePlayer.pauseVideo();}
-function resumeAudio(){if(youtubePlayer&&youtubePlayer.playVideo)youtubePlayer.playVideo();}
-function stopAudio(){clearYoutubeStopTimer();if(youtubePlayer&&youtubePlayer.stopVideo)youtubePlayer.stopVideo();setYoutubeStatus("Lecture arrêtée");setYoutubeRemaining(null);}
+function pauseAudio(){
+ if(activeMode==="local")localAudioEl.pause();
+ else if(youtubePlayer&&youtubePlayer.pauseVideo)youtubePlayer.pauseVideo();
+ setYoutubeStatus("Lecture en pause");
+}
+function resumeAudio(){
+ if(activeMode==="local")localAudioEl.play();
+ else if(youtubePlayer&&youtubePlayer.playVideo)youtubePlayer.playVideo();
+}
+function stopAudio(){
+ clearLocalAudioTimer();clearYoutubeStopTimer();
+ localAudioEl.pause();
+ if(youtubePlayer&&youtubePlayer.stopVideo)youtubePlayer.stopVideo();
+ activeMode="none";
+ setYoutubeStatus("Lecture arrêtée");setYoutubeRemaining(null);
+}
 function saveRoundSongSettings(roundNum,index){const song=getRoundSongs(roundNum)[index];if(!song)return;const p="roundSong_"+roundNum+"_"+index+"_";song.youtubeUrl=document.getElementById(p+"url").value.trim();if(song.youtubeUrl&&!extractYouTubeId(song.youtubeUrl)){alert("Lien YouTube invalide.");return;}song.startSeconds=clamp(document.getElementById(p+"start").value,0,86400,0);song.clipSeconds=clamp(document.getElementById(p+"duration").value,5,180,30);persist(true);}
 function saveThemeSongSettings(themeIndex,index){const song=data.themes[themeIndex]?.songs[index];if(!song)return;const p="themeSong_"+themeIndex+"_"+index+"_";song.youtubeUrl=document.getElementById(p+"url").value.trim();if(song.youtubeUrl&&!extractYouTubeId(song.youtubeUrl)){alert("Lien YouTube invalide.");return;}song.startSeconds=clamp(document.getElementById(p+"start").value,0,86400,0);song.clipSeconds=clamp(document.getElementById(p+"duration").value,5,180,30);persist(true);}
 function testRoundSong(roundNum,index){
@@ -806,8 +944,10 @@ function renderRoundReferee(roundNum){
   const prefix="roundSong_"+roundNum+"_"+si+"_";
   return `<div class="song-item" style="display:block">
    <div class="menu-header">
-    <span><b>${si+1}.</b> ${esc(songTitle(s))}</span>
+    <span><b>${si+1}.</b> ${esc(songTitle(s))} ${s.audioName?`<span class="status-badge ok">⚡ ${esc(s.audioName)}</span>`:"" }</span>
     <div class="song-actions">
+     <button type="button" class="secondary" style="padding:6px 10px;font-size:12px" onclick="triggerAudioUpload('round',${roundNum},${si})">🎵 Audio local</button>
+     ${s.audioKey?`<button type="button" class="secondary" style="padding:6px 10px;font-size:12px" onclick="clearSongAudio('round',${roundNum},${si})">✕ Audio</button>`:""}
      <button type="button" class="icon-btn" title="Monter" ${si===0?"disabled":""} onclick="moveRoundSong(${roundNum},${si},-1)">↑</button>
      <button type="button" class="icon-btn" title="Descendre" ${si===songs.length-1?"disabled":""} onclick="moveRoundSong(${roundNum},${si},1)">↓</button>
      <button type="button" class="danger" onclick="deleteRoundSong(${roundNum},${si})">Supprimer</button>
@@ -851,6 +991,7 @@ function changeRoundQuestion(roundNum,delta){
  st.question=Math.max(1,Math.min(total,st.question+delta));
  hideRoundAnswer(roundNum);
  updateRoundQuestionDisplay(roundNum);
+ if(songs[st.question])precueNextYouTubeSong(songs[st.question]);
  if(roundNum===1){
   clearCurrentQuestionAnswers();
  }
@@ -882,8 +1023,10 @@ function renderReferee(){
     ${t.songs.length===0?`<p class="small">Aucune chanson dans ce menu.</p>`:t.songs.map((s,si)=>`
      <div class="song-item" style="display:block">
       <div class="menu-header">
-       <span><b>${si+1}.</b> ${esc(songTitle(s))}</span>
+       <span><b>${si+1}.</b> ${esc(songTitle(s))} ${s.audioName?`<span class="status-badge ok">⚡ ${esc(s.audioName)}</span>`:"" }</span>
        <div class="song-actions">
+        <button type="button" class="secondary" style="padding:6px 10px;font-size:12px" onclick="triggerAudioUpload('theme',${ti},${si})">🎵 Audio local</button>
+        ${s.audioKey?`<button type="button" class="secondary" style="padding:6px 10px;font-size:12px" onclick="clearSongAudio('theme',${ti},${si})">✕ Audio</button>`:""}
         <button type="button" class="icon-btn" title="Monter" ${si===0?"disabled":""} onclick="moveThemeSong(${ti},${si},-1)">↑</button>
         <button type="button" class="icon-btn" title="Descendre" ${si===t.songs.length-1?"disabled":""} onclick="moveThemeSong(${ti},${si},1)">↓</button>
         <button type="button" class="danger" onclick="deleteSong(${ti},${si})">Supprimer</button>
